@@ -59,8 +59,11 @@ cluster: ## Create the kind cluster (kindnet enforces NetworkPolicy)
 images: ## Build images and load them into kind
 	docker build --target controller -t $(CONTROLLER_IMG) .
 	docker build --target workspace -t $(WORKSPACE_IMG) .
-	docker image inspect $(POSTGRES_IMG) >/dev/null 2>&1 || docker pull $(POSTGRES_IMG)
-	kind load docker-image --name $(CLUSTER) $(CONTROLLER_IMG) $(WORKSPACE_IMG) $(POSTGRES_IMG)
+	kind load docker-image --name $(CLUSTER) $(CONTROLLER_IMG) $(WORKSPACE_IMG)
+	@# Preloading postgres only saves a pull. Multi-platform images can fail to load
+	@# with Docker's containerd image store; the cluster then pulls it itself.
+	-@docker pull -q $(POSTGRES_IMG) >/dev/null && kind load docker-image --name $(CLUSTER) $(POSTGRES_IMG) >/dev/null 2>&1 \
+		|| echo "note: postgres not preloaded; the cluster will pull it"
 
 .PHONY: image-claude
 image-claude: ## Build the workspace image with Claude Code and load it into kind
