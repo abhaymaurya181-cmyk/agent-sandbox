@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/agent-sandbox/agent-sandbox/internal/policy"
-	"github.com/agent-sandbox/agent-sandbox/internal/token"
+	"github.com/abhaymaurya181-cmyk/agent-sandbox/internal/policy"
+	"github.com/abhaymaurya181-cmyk/agent-sandbox/internal/token"
 )
 
 var key = []byte("0123456789abcdef0123456789abcdef")

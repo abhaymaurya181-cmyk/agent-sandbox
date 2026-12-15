@@ -14,16 +14,16 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 
-	sbxv1 "github.com/agent-sandbox/agent-sandbox/api/v1alpha1"
-	"github.com/agent-sandbox/agent-sandbox/internal/controller"
-	"github.com/agent-sandbox/agent-sandbox/internal/token"
+	sbxv1 "github.com/abhaymaurya181-cmyk/agent-sandbox/api/v1alpha1"
+	"github.com/abhaymaurya181-cmyk/agent-sandbox/internal/controller"
+	"github.com/abhaymaurya181-cmyk/agent-sandbox/internal/token"
 )
 
 func main() {
 	var (
-		cfg       controller.Config
-		keyFile   string
-		egress    string
+		cfg         controller.Config
+		keyFile     string
+		egress      string
 		leaderElect bool
 	)
 	flag.StringVar(&keyFile, "token-key-file", "/etc/gate-key/key", "file holding the HMAC key shared with the gate")

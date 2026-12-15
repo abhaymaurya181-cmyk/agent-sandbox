@@ -21,19 +21,19 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	"sigs.k8s.io/controller-runtime/pkg/log"
 
-	sbxv1 "github.com/agent-sandbox/agent-sandbox/api/v1alpha1"
-	"github.com/agent-sandbox/agent-sandbox/internal/token"
+	sbxv1 "github.com/abhaymaurya181-cmyk/agent-sandbox/api/v1alpha1"
+	"github.com/abhaymaurya181-cmyk/agent-sandbox/internal/token"
 )
 
 // Config holds operator-wide settings.
 type Config struct {
-	TokenKey         []byte
-	GateURL          string   // in-cluster URL of the gate API, e.g. http://gate.sandbox-system:8080
-	GateNamespace    string   // namespace the gate runs in, for the egress NetworkPolicy
-	WorkspaceImage   string   // default workspace image; also supplies the guard binary
-	PostgresImage    string   // image for the per-sandbox database
-	DefaultTTL       time.Duration
-	EgressDenyCIDRs  []string // private ranges sandboxes may not reach directly (other pods, nodes, the API server)
+	TokenKey        []byte
+	GateURL         string // in-cluster URL of the gate API, e.g. http://gate.sandbox-system:8080
+	GateNamespace   string // namespace the gate runs in, for the egress NetworkPolicy
+	WorkspaceImage  string // default workspace image; also supplies the guard binary
+	PostgresImage   string // image for the per-sandbox database
+	DefaultTTL      time.Duration
+	EgressDenyCIDRs []string // private ranges sandboxes may not reach directly (other pods, nodes, the API server)
 }
 
 // SandboxReconciler turns a Sandbox into a namespace with everything in it.
@@ -184,14 +184,14 @@ func (r *SandboxReconciler) ensureQuota(ctx context.Context, sbx *sbxv1.Sandbox,
 	if _, err := controllerutil.CreateOrUpdate(ctx, r.Client, quota, func() error {
 		quota.Labels = labels(sbx, nil)
 		quota.Spec.Hard = corev1.ResourceList{
-			corev1.ResourceLimitsCPU:      cpuQ,
-			corev1.ResourceLimitsMemory:   memQ,
-			corev1.ResourceRequestsCPU:    cpuQ,
-			corev1.ResourceRequestsMemory: memQ,
-			corev1.ResourcePods:           resource.MustParse("10"),
-			corev1.ResourceServices:       resource.MustParse("5"),
-			"services.loadbalancers":      resource.MustParse("0"),
-			"services.nodeports":          resource.MustParse("0"),
+			corev1.ResourceLimitsCPU:              cpuQ,
+			corev1.ResourceLimitsMemory:           memQ,
+			corev1.ResourceRequestsCPU:            cpuQ,
+			corev1.ResourceRequestsMemory:         memQ,
+			corev1.ResourcePods:                   resource.MustParse("10"),
+			corev1.ResourceServices:               resource.MustParse("5"),
+			"services.loadbalancers":              resource.MustParse("0"),
+			"services.nodeports":                  resource.MustParse("0"),
 			corev1.ResourcePersistentVolumeClaims: resource.MustParse("2"),
 		}
 		return r.own(sbx, quota)

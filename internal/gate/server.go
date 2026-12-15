@@ -19,8 +19,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/agent-sandbox/agent-sandbox/internal/policy"
-	"github.com/agent-sandbox/agent-sandbox/internal/token"
+	"github.com/abhaymaurya181-cmyk/agent-sandbox/internal/policy"
+	"github.com/abhaymaurya181-cmyk/agent-sandbox/internal/token"
 )
 
 // SandboxInfo is what the UI shows about a live sandbox.

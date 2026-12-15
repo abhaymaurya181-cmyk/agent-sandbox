@@ -16,10 +16,10 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	sbxv1 "github.com/agent-sandbox/agent-sandbox/api/v1alpha1"
-	"github.com/agent-sandbox/agent-sandbox/internal/gate"
-	"github.com/agent-sandbox/agent-sandbox/internal/policy"
-	"github.com/agent-sandbox/agent-sandbox/internal/token"
+	sbxv1 "github.com/abhaymaurya181-cmyk/agent-sandbox/api/v1alpha1"
+	"github.com/abhaymaurya181-cmyk/agent-sandbox/internal/gate"
+	"github.com/abhaymaurya181-cmyk/agent-sandbox/internal/policy"
+	"github.com/abhaymaurya181-cmyk/agent-sandbox/internal/token"
 )
 
 // kubeSandboxes lists Sandbox objects for the dashboard.

@@ -36,7 +36,7 @@ import (
 	"k8s.io/client-go/tools/remotecommand"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	sbxv1 "github.com/agent-sandbox/agent-sandbox/api/v1alpha1"
+	sbxv1 "github.com/abhaymaurya181-cmyk/agent-sandbox/api/v1alpha1"
 )
 
 const (
@@ -387,14 +387,14 @@ func shellJoin(args []string) string {
 }
 
 type request struct {
-	ID        int64      `json:"id"`
-	Sandbox   string     `json:"sandbox"`
-	Command   string     `json:"command"`
-	Rule      string     `json:"rule"`
-	Status    string     `json:"status"`
-	CreatedAt time.Time  `json:"createdAt"`
-	DecidedBy string     `json:"decidedBy"`
-	ExitCode  *int       `json:"exitCode"`
+	ID        int64     `json:"id"`
+	Sandbox   string    `json:"sandbox"`
+	Command   string    `json:"command"`
+	Rule      string    `json:"rule"`
+	Status    string    `json:"status"`
+	CreatedAt time.Time `json:"createdAt"`
+	DecidedBy string    `json:"decidedBy"`
+	ExitCode  *int      `json:"exitCode"`
 }
 
 // gate calls the gate UI's JSON API through the Kubernetes API server's
