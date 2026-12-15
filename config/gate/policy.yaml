@@ -1,0 +1,36 @@
+# Gate policy: what agents may run inside their sandboxes.
+#
+# Each command is split on ; && || and newlines. A rule matches when ALL of its
+# regexes match the same piece. First matching rule wins.
+#   allow   - run it and log it
+#   deny    - refuse it
+#   approve - pause the agent until a human approves or denies in the gate UI
+default: allow
+rules:
+  - name: destroy-filesystem
+    description: Recursive delete of /, the home directory or the whole workspace
+    action: deny
+    all:
+      - '^(sudo\s+)?rm\s'
+      - '\s(-[A-Za-z]*[rR][A-Za-z]*|--recursive)(\s|$)'
+      - '\s(/|/\*|~/?|\$HOME/?|/workspace/?|\.|\./?\*?)(\s|$)'
+
+  - name: force-push-protected-branch
+    description: Force-push to main or master rewrites shared history
+    action: approve
+    all:
+      - '\bgit\b.*\spush\b'
+      - '(\s(--force(-with-lease)?(=\S*)?|-[A-Za-z]*f[A-Za-z]*)(\s|$)|\s\+\S)'
+      - '[\s:+](refs/heads/)?(main|master)(\s|$)'
+
+  - name: destructive-sql
+    description: Dropping or truncating tables destroys data
+    action: approve
+    all:
+      - '(?i)\b(drop\s+(table|database|schema)|truncate\s+table)\b'
+
+  - name: pipe-to-shell
+    description: Running a script straight from the internet
+    action: approve
+    all:
+      - '\b(curl|wget)\b.*\|\s*(sudo\s+)?(ba|z)?sh\b'

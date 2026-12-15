@@ -1,0 +1,104 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: sandbox-system
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: sandbox-operator
+  namespace: sandbox-system
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: sandbox-operator
+rules:
+  - apiGroups: [agents.sandbox.dev]
+    resources: [sandboxes]
+    verbs: [get, list, watch, update, patch, delete]
+  - apiGroups: [agents.sandbox.dev]
+    resources: [sandboxes/status]
+    verbs: [get, update, patch]
+  # Owner references with blockOwnerDeletion need update on the owner's finalizers.
+  - apiGroups: [agents.sandbox.dev]
+    resources: [sandboxes/finalizers]
+    verbs: [update]
+  - apiGroups: [""]
+    resources: [namespaces]
+    verbs: [get, list, watch, create, update, patch]
+  - apiGroups: [""]
+    resources: [secrets, services, resourcequotas, limitranges]
+    verbs: [get, list, watch, create, update, patch]
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [get, list, watch, create, update, patch]
+  - apiGroups: [networking.k8s.io]
+    resources: [networkpolicies]
+    verbs: [get, list, watch, create, update, patch]
+  - apiGroups: [events.k8s.io]
+    resources: [events]
+    verbs: [create, patch]
+  - apiGroups: [coordination.k8s.io]
+    resources: [leases]
+    verbs: [get, list, watch, create, update, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: sandbox-operator
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: sandbox-operator
+subjects:
+  - kind: ServiceAccount
+    name: sandbox-operator
+    namespace: sandbox-system
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sandbox-operator
+  namespace: sandbox-system
+  labels: {app.kubernetes.io/name: sandbox-operator}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: sandbox-operator}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: sandbox-operator}
+    spec:
+      serviceAccountName: sandbox-operator
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: operator
+          image: agent-sandbox/controller:dev
+          imagePullPolicy: IfNotPresent
+          command: [/operator]
+          args:
+            - --gate-url=http://gate.sandbox-system.svc:8080
+            - --workspace-image=agent-sandbox/workspace:dev
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          ports:
+            - {name: metrics, containerPort: 8081}
+          readinessProbe:
+            httpGet: {path: /readyz, port: 8082}
+          livenessProbe:
+            httpGet: {path: /healthz, port: 8082}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {cpu: 500m, memory: 256Mi}
+          volumeMounts:
+            - {name: gate-key, mountPath: /etc/gate-key, readOnly: true}
+      volumes:
+        - name: gate-key
+          secret: {secretName: gate-token-key}

@@ -1,0 +1,85 @@
+{{define "head"}}<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+{{if .Refresh}}<meta http-equiv="refresh" content="4">{{end}}
+<title>Agent Sandbox Gate</title>
+<style>
+  :root { --bg:#f7f7f5; --card:#fff; --ink:#1d1d1b; --mute:#6b6b66; --line:#e4e4df;
+          --ok:#1f7a4d; --okbg:#e6f4ec; --bad:#b42318; --badbg:#fdecea; --wait:#9a6700; --waitbg:#fff4d6; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#161615; --card:#1f1f1d; --ink:#ececea; --mute:#9a9a94; --line:#33332f;
+            --okbg:#16301f; --badbg:#3a1614; --waitbg:#382c0c; --ok:#5ccf8f; --bad:#ff8a7a; --wait:#f0c14b; }
+  }
+  * { box-sizing:border-box }
+  body { margin:0; font:14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background:var(--bg); color:var(--ink) }
+  header { padding:14px 24px; border-bottom:1px solid var(--line); display:flex; gap:16px; align-items:baseline }
+  header a { color:inherit; text-decoration:none; font-weight:600 }
+  header span { color:var(--mute) }
+  main { max-width:1100px; margin:0 auto; padding:24px }
+  h2 { font-size:15px; margin:28px 0 10px; text-transform:uppercase; letter-spacing:.04em; color:var(--mute) }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:8px; overflow:hidden }
+  table { width:100%; border-collapse:collapse }
+  th, td { text-align:left; padding:8px 12px; border-bottom:1px solid var(--line); vertical-align:top }
+  th { font-weight:500; color:var(--mute); font-size:12px }
+  tr:last-child td { border-bottom:none }
+  code { font:13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; word-break:break-all }
+  a { color:inherit }
+  .pill { display:inline-block; padding:1px 8px; border-radius:99px; font-size:12px; font-weight:500 }
+  .allowed, .approved, .Ready { background:var(--okbg); color:var(--ok) }
+  .denied, .rejected, .expired, .Failed, .Expired { background:var(--badbg); color:var(--bad) }
+  .pending, .Provisioning { background:var(--waitbg); color:var(--wait) }
+  .mute { color:var(--mute) }
+  .empty { padding:16px 12px; color:var(--mute) }
+  .alert { border:2px solid var(--wait); }
+  .pend { padding:14px 16px; display:flex; gap:16px; align-items:center; border-bottom:1px solid var(--line) }
+  .pend:last-child { border-bottom:none }
+  .pend .what { flex:1 }
+  form { display:inline }
+  button { font:inherit; padding:6px 14px; border-radius:6px; border:1px solid var(--line); background:var(--card); color:var(--ink); cursor:pointer }
+  button.approve { background:var(--ok); border-color:var(--ok); color:#fff }
+  button.deny { color:var(--bad); border-color:var(--bad) }
+  dl { display:grid; grid-template-columns:140px 1fr; gap:8px 16px; padding:16px; margin:0 }
+  dt { color:var(--mute) }
+  dd { margin:0 }
+</style>
+</head>
+<body>
+<header><a href="/">Agent Sandbox Gate</a><span>approvals &amp; audit</span></header>
+<main>
+{{end}}
+
+{{define "foot"}}</main></body></html>{{end}}
+
+{{define "status"}}<span class="pill {{.}}">{{.}}</span>{{end}}
+
+{{define "exit"}}{{if .ExitCode}}{{if eq (deref .ExitCode) 0}}<span class="mute">exit 0</span>{{else}}<span class="pill denied">exit {{deref .ExitCode}}</span>{{end}}{{else if .MayRun}}<span class="mute">running…</span>{{end}}{{end}}
+
+{{define "pendingRow"}}
+<div class="pend">
+  <div class="what">
+    <div><strong><a href="/sandboxes/{{.Sandbox}}">{{.Sandbox}}</a></strong> wants to run</div>
+    <code>{{.Command}}</code>
+    <div class="mute">{{.Reason}} · <a href="/requests/{{.ID}}">#{{.ID}}</a> · {{ago .CreatedAt}}</div>
+  </div>
+  <form method="post" action="/requests/{{.ID}}/deny"><input type="hidden" name="back" value="/"><button class="deny">Deny</button></form>
+  <form method="post" action="/requests/{{.ID}}/approve"><input type="hidden" name="back" value="/"><button class="approve">Approve</button></form>
+</div>
+{{end}}
+
+{{define "auditTable"}}
+<table>
+  <tr><th>#</th><th>Time</th>{{if .ShowSandbox}}<th>Sandbox</th>{{end}}<th>Command</th><th>Decision</th><th>Result</th></tr>
+  {{range .Rows}}
+  <tr>
+    <td><a href="/requests/{{.ID}}">{{.ID}}</a></td>
+    <td class="mute" title="{{.CreatedAt}}">{{clock .CreatedAt}}</td>
+    {{if $.ShowSandbox}}<td><a href="/sandboxes/{{.Sandbox}}">{{.Sandbox}}</a></td>{{end}}
+    <td><code>{{.Command}}</code>{{if .Rule}}<div class="mute">rule: {{.Rule}}</div>{{end}}</td>
+    <td>{{template "status" .Status}}{{if and .DecidedBy (ne .DecidedBy "policy")}} <span class="mute">by {{.DecidedBy}}</span>{{end}}</td>
+    <td>{{template "exit" .}}</td>
+  </tr>
+  {{else}}<tr><td colspan="6" class="empty">No commands yet.</td></tr>{{end}}
+</table>
+{{end}}

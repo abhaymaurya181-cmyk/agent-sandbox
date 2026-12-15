@@ -1,0 +1,16 @@
+{{define "request.html"}}{{template "head" .}}{{with .R}}
+<h2>Request #{{.ID}}</h2>
+<div class="card{{if eq .Status "pending"}} alert{{end}}">
+  {{if eq .Status "pending"}}{{template "pendingRow" .}}{{end}}
+  <dl>
+    <dt>Sandbox</dt><dd><a href="/sandboxes/{{.Sandbox}}">{{.Sandbox}}</a></dd>
+    <dt>Command</dt><dd><code>{{.Command}}</code></dd>
+    {{if .Cwd}}<dt>Directory</dt><dd><code>{{.Cwd}}</code></dd>{{end}}
+    <dt>Status</dt><dd>{{template "status" .Status}}</dd>
+    {{if .Rule}}<dt>Rule</dt><dd>{{.Rule}} <span class="mute">— {{.Reason}}</span></dd>{{end}}
+    <dt>Asked</dt><dd>{{.CreatedAt.Local.Format "2006-01-02 15:04:05"}}</dd>
+    {{if .DecidedAt}}<dt>Decided</dt><dd>{{.DecidedAt.Local.Format "2006-01-02 15:04:05"}} by {{.DecidedBy}}</dd>{{end}}
+    {{if .ExitCode}}<dt>Exit code</dt><dd>{{deref .ExitCode}}</dd>{{end}}
+  </dl>
+</div>
+{{end}}{{template "foot"}}{{end}}

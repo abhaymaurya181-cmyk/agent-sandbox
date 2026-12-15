@@ -1,0 +1,4 @@
+{{define "sandbox.html"}}{{template "head" .}}
+<h2>Audit log · {{.Name}}</h2>
+<div class="card">{{template "auditTable" (dict "Rows" .Requests "ShowSandbox" false)}}</div>
+{{template "foot"}}{{end}}

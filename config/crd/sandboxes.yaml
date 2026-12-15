@@ -1,0 +1,58 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: sandboxes.agents.sandbox.dev
+spec:
+  group: agents.sandbox.dev
+  scope: Cluster
+  names:
+    kind: Sandbox
+    listKind: SandboxList
+    plural: sandboxes
+    singular: sandbox
+    shortNames: [sbx]
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      subresources:
+        status: {}
+      additionalPrinterColumns:
+        - {name: Phase, type: string, jsonPath: .status.phase}
+        - {name: Namespace, type: string, jsonPath: .status.namespace}
+        - {name: Expires, type: date, jsonPath: .status.expiresAt}
+        - {name: Task, type: string, jsonPath: .spec.task}
+        - {name: Age, type: date, jsonPath: .metadata.creationTimestamp}
+      schema:
+        openAPIV3Schema:
+          type: object
+          x-kubernetes-validations:
+            - rule: "size(self.metadata.name) <= 59"
+              message: "name must be at most 59 characters (namespace is sbx-<name>)"
+          properties:
+            apiVersion: {type: string}
+            kind: {type: string}
+            metadata: {type: object}
+            spec:
+              type: object
+              properties:
+                task: {type: string, maxLength: 500, description: "What the agent is working on."}
+                repo: {type: string, description: "Git URL cloned into /workspace."}
+                branch: {type: string}
+                image: {type: string, description: "Workspace image. The guard shell is injected."}
+                ttl: {type: string, description: "Delete after this long, e.g. 2h. Default 4h."}
+                disableDatabase: {type: boolean}
+                cpu: {type: string, description: "CPU limit for the whole sandbox. Default 2."}
+                memory: {type: string, description: "Memory limit for the whole sandbox. Default 4Gi."}
+                runtimeClassName: {type: string, description: "e.g. gvisor or kata for a hardened runtime."}
+                completed: {type: boolean, description: "Set when the task is done; the sandbox is torn down."}
+              x-kubernetes-validations:
+                - rule: "!has(oldSelf.completed) || !oldSelf.completed || self.completed"
+                  message: "a completed sandbox cannot be reopened"
+            status:
+              type: object
+              properties:
+                phase: {type: string}
+                namespace: {type: string}
+                expiresAt: {type: string, format: date-time}
+                message: {type: string}

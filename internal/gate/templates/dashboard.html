@@ -1,0 +1,27 @@
+{{define "dashboard.html"}}{{template "head" .}}
+<h2>Waiting for you ({{len .Pending}})</h2>
+<div class="card{{if .Pending}} alert{{end}}">
+  {{range .Pending}}{{template "pendingRow" .}}{{else}}<div class="empty">Nothing needs approval.</div>{{end}}
+</div>
+
+<h2>Sandboxes</h2>
+<div class="card">
+<table>
+  <tr><th>Name</th><th>Phase</th><th>Task</th><th>Expires</th><th>Commands</th><th>Blocked</th></tr>
+  {{range .Sandboxes}}
+  <tr>
+    <td><a href="/sandboxes/{{.Name}}"><strong>{{.Name}}</strong></a>{{if .Live}}<div class="mute"><code>{{.Namespace}}</code></div>{{end}}</td>
+    <td>{{template "status" .Phase}}</td>
+    <td>{{.Task}}</td>
+    <td class="mute">{{if .Live}}{{until .ExpiresAt}}{{else}}—{{end}}</td>
+    <td>{{.Stats.Commands}}</td>
+    <td>{{if .Stats.Blocked}}<span class="pill denied">{{.Stats.Blocked}}</span>{{else}}0{{end}}</td>
+  </tr>
+  {{else}}<tr><td colspan="6" class="empty">No sandboxes. Create one with <code>sandbox create my-task</code>.</td></tr>{{end}}
+</table>
+{{if .ListError}}<div class="empty">Could not list live sandboxes: {{.ListError}}</div>{{end}}
+</div>
+
+<h2>Recent commands</h2>
+<div class="card">{{template "auditTable" (dict "Rows" .Recent "ShowSandbox" true)}}</div>
+{{template "foot"}}{{end}}
