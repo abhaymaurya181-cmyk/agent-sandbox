@@ -39,7 +39,8 @@ func main() {
 
 func run(args []string) int {
 	shell := realShell()
-	command, shellFlags, ok := parseArgs(args)
+	call, ok := parseArgs(args)
+	command := call.command
 	if !ok {
 		// Interactive shell or a script file: hand over to the real shell.
 		// Only `-c` commands are gated; see README "Threat model".
@@ -90,66 +91,86 @@ func run(args []string) int {
 		return exitBlocked
 	}
 
-	code := runCommand(shell, shellFlags, command)
+	code := runCommand(shell, call)
 	_ = g.result(req.ID, code)
 	return code
 }
 
-// parseArgs finds the command in bash-style arguments: -c CMD, -lc CMD, -l -c CMD, -o pipefail -c CMD, ...
-func parseArgs(args []string) (command string, flags []string, ok bool) {
+// shellCall is a parsed bash-style invocation.
+type shellCall struct {
+	command string   // the -c string
+	flags   []string // other options, passed through to the real shell
+	rest    []string // $0 $1 ... after the command string
+}
+
+// parseArgs follows bash: options come first; if -c was among them, the first
+// non-option argument is the command and the rest become $0, $1, ...
+// Handles -c CMD, -lc CMD, -c -l CMD, -o pipefail -c CMD, --login -c CMD.
+// ok is false for interactive shells and script files.
+func parseArgs(args []string) (call shellCall, ok bool) {
+	seenC := false
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		switch {
-		case a == "--" || strings.HasPrefix(a, "--"):
-			// long options (--login, --norc, ...) are kept; "--" ends options
-			if a == "--" {
-				return "", nil, false
+		case a == "--" || a == "-":
+			i++
+			if seenC && i < len(args) {
+				call.command, call.rest = args[i], args[i+1:]
+				return call, true
 			}
-			flags = append(flags, a)
+			return shellCall{}, false
+		case strings.HasPrefix(a, "--"):
+			call.flags = append(call.flags, a) // --login, --norc, ...
 		case a == "-o" || a == "+o" || a == "-O" || a == "+O":
 			if i+1 >= len(args) {
-				return "", nil, false
+				return shellCall{}, false
 			}
-			flags = append(flags, a, args[i+1])
+			call.flags = append(call.flags, a, args[i+1])
 			i++
 		case (strings.HasPrefix(a, "-") || strings.HasPrefix(a, "+")) && len(a) > 1:
-			if strings.HasPrefix(a, "-") && strings.Contains(a, "c") {
-				if i+1 >= len(args) {
-					return "", nil, false
+			if a[0] == '-' && strings.Contains(a, "c") {
+				seenC = true
+				a = strings.ReplaceAll(a, "c", "")
+				if a == "-" {
+					continue
 				}
-				if other := strings.ReplaceAll(a[1:], "c", ""); other != "" {
-					flags = append(flags, "-"+other)
-				}
-				return args[i+1], flags, true
 			}
-			flags = append(flags, a)
+			call.flags = append(call.flags, a)
 		default:
-			return "", nil, false // a script file
+			if seenC {
+				call.command, call.rest = a, args[i+1:]
+				return call, true
+			}
+			return shellCall{}, false // a script file
 		}
 	}
-	return "", nil, false
+	return shellCall{}, false
 }
 
 func realShell() string {
 	if s := os.Getenv("GUARD_REAL_SHELL"); s != "" {
 		return s
 	}
-	if _, err := os.Stat("/bin/bash"); err == nil {
-		return "/bin/bash"
+	// Absolute paths only: the guard itself is installed as "bash" on $PATH.
+	for _, s := range []string{"/bin/bash", "/usr/bin/bash", "/bin/sh"} {
+		if _, err := os.Stat(s); err == nil {
+			return s
+		}
 	}
 	return "/bin/sh"
 }
 
 func execShell(shell string, args []string) int {
-	// The real shell must not recurse into guard.
-	os.Setenv("SHELL", shell)
+	// $SHELL stays pointed at the guard, so an agent started from this
+	// interactive shell still has its commands gated.
 	err := syscall.Exec(shell, append([]string{shell}, args...), os.Environ())
 	fmt.Fprintf(os.Stderr, "guard: exec %s: %v\n", shell, err)
 	return 127
 }
 
-func runCommand(shell string, flags []string, command string) int {
-	cmd := exec.Command(shell, append(flags, "-c", command)...)
+func runCommand(shell string, call shellCall) int {
+	args := append(append(append([]string{}, call.flags...), "-c", call.command), call.rest...)
+	cmd := exec.Command(shell, args...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	if err := cmd.Start(); err != nil {
 		fmt.Fprintf(os.Stderr, "guard: %v\n", err)

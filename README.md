@@ -1,5 +1,8 @@
 # agent-sandbox
 
+[![CI](https://github.com/abhaymaurya181-cmyk/agent-sandbox/actions/workflows/ci.yml/badge.svg)](https://github.com/abhaymaurya181-cmyk/agent-sandbox/actions/workflows/ci.yml)
+[![Release](https://github.com/abhaymaurya181-cmyk/agent-sandbox/actions/workflows/release.yml/badge.svg)](https://github.com/abhaymaurya181-cmyk/agent-sandbox/actions/workflows/release.yml)
+
 **A Kubernetes control plane that runs AI coding agents in isolated, disposable sandboxes, with a policy gate, human approvals and an audit trail.**
 
 Run Claude Code, Codex and Cursor agents side by side on one repo and they collide: two dev servers fight over port 3000, one agent's test data breaks another's tests, and one `DROP TABLE` or `rm -rf` hurts everyone. Afterwards nobody can tell which agent did what.
@@ -26,6 +29,8 @@ ID  TIME      SANDBOX        STATUS                                             
 $ sandbox finish fix-login-bug     # namespace, database and pods are deleted; the audit log stays
 ```
 
+![The gate dashboard: two commands waiting for approval, live sandboxes and their audit counts](docs/dashboard.jpg)
+
 ## What each sandbox gets
 
 | Piece | How |
@@ -36,7 +41,7 @@ $ sandbox finish fix-login-bug     # namespace, database and pods are deleted; t
 | Walls | A NetworkPolicy: ingress only from its own namespace; egress to itself, DNS, the gate API and the public internet, but not private ranges, other sandboxes or cloud metadata |
 | No host escape | Pod Security `restricted` (non-root, no privilege escalation, all capabilities dropped, seccomp); no service-account token; optional `runtimeClassName: gvisor` |
 | Resource limits | A ResourceQuota (CPU, memory, pod count, no LoadBalancers or NodePorts) and a LimitRange with defaults |
-| Guarded commands | The guard is the workspace's `$SHELL`, so every `$SHELL -c` an agent runs goes through the gate |
+| Guarded commands | The guard is the workspace's `$SHELL` and the first `bash` on `$PATH`, so every `bash -c` an agent runs goes through the gate |
 | Cleanup | The operator deletes the Sandbox when its TTL runs out or it is marked complete; owner references garbage-collect everything |
 
 ## Architecture
@@ -65,20 +70,38 @@ $ sandbox finish fix-login-bug     # namespace, database and pods are deleted; t
 
 You need Docker, [kind](https://kind.sigs.k8s.io) and kubectl. Go is not required, because everything builds in containers.
 
+Install from the published images (`ghcr.io/abhaymaurya181-cmyk/agent-sandbox/*`):
+
 ```bash
-make up                      # kind cluster "agent-sandbox", images, operator, gate, ./bin/sandbox
+make install                 # kind cluster "agent-sandbox", operator, gate, ./bin/sandbox
+```
+
+Or build everything from source:
+
+```bash
+make up
+```
+
+Then:
+
+```bash
 export KUBECONFIG=$PWD/.kubeconfig   # the project's own kubeconfig; your default context is untouched
 ./bin/sandbox create fix-login-bug --task "Fix the login bug"
 ./bin/sandbox ui             # http://localhost:8081
 ```
 
-Run the end-to-end test, which covers isolation, policy, approvals, the audit log, TTL and teardown:
+CLI binaries for Linux and macOS are attached to each [release](https://github.com/abhaymaurya181-cmyk/agent-sandbox/releases).
 
-```bash
-make e2e
-```
+## Tests
 
-Other targets: `make test` (unit tests), `make policy` (reload the policy after editing), `make down`.
+| Command | What it covers |
+|---|---|
+| `make test` | Unit tests for the policy engine, tokens, guard argument parsing and gate HTTP flows. Operator tests run the reconciler against a real kube-apiserver and etcd ([envtest](https://book.kubebuilder.io/reference/envtest)): child objects, lockdown, idempotency, TTL, completion, CRD validation |
+| `make e2e` | 30 checks on a kind cluster: separate databases and ports, NetworkPolicy walls, no self-approval, Pod Security, policy denials, approve/deny round trips, audit log, TTL and teardown |
+
+Both run in [CI](.github/workflows/ci.yml) on every push. Every push to `main` also publishes images, and `v*` tags publish a release ([release.yml](.github/workflows/release.yml)).
+
+Other targets: `make policy` (reload the policy after editing), `make down`.
 
 ### Phone notifications
 
@@ -88,16 +111,18 @@ Approval requests can be pushed to your phone with [ntfy](https://ntfy.sh): inst
 make notify URL=https://ntfy.sh/<your-long-random-topic>
 ```
 
-### Running a real agent
+### Running Claude Code in a sandbox
 
-The default workspace image is a small Alpine image with git, bash, curl and psql. To use a real agent, build an image with it installed and pass `--image`. The guard is injected into every image, so nothing else changes:
+The `workspace-claude` image has [Claude Code](https://docs.anthropic.com/en/docs/claude-code) installed:
 
 ```bash
-sandbox create add-payments --repo https://github.com/you/app --image you/claude-code-workspace:latest
-kubectl -n sbx-add-payments exec -it deploy/workspace -- bash   # then start the agent inside
+make image-claude            # or use ghcr.io/abhaymaurya181-cmyk/agent-sandbox/workspace-claude:latest
+./bin/sandbox create add-payments --repo https://github.com/you/app --image agent-sandbox/workspace-claude:dev
+kubectl -n sbx-add-payments exec -it deploy/workspace -- bash
+claude                        # sign in, then give it the task
 ```
 
-Agents such as Claude Code run tool commands through `$SHELL -c`, which is the guard.
+Every command Claude Code runs goes through the gate. Ask it to force-push to `main` and it waits for your approval. The `bash` it finds on `$PATH` is the guard, which runs the real `/bin/bash` once the gate allows it. Any other agent works the same way: build an image with the agent installed and pass `--image`. The guard is injected into every image.
 
 ## Threat model and v1 limits
 
@@ -130,10 +155,13 @@ cmd/operator/          operator entrypoint
 cmd/gate/              gate entrypoint
 cmd/guard/             the guard shell
 cmd/sandbox/           the CLI
-internal/controller/   reconciler
+internal/controller/   reconciler + envtest suite
 internal/gate/         API, UI, SQLite store, notifier
 internal/policy/       policy engine + tests
 internal/token/        per-sandbox HMAC tokens
 config/                CRD, operator, gate, policy manifests
 hack/e2e.sh            end-to-end test
+hack/test.sh           go test with envtest binaries
+.github/workflows/     CI (tests + kind e2e) and release (GHCR images, CLI binaries)
+docs/                  screenshots
 ```

@@ -406,8 +406,10 @@ func (r *SandboxReconciler) ensureWorkspace(ctx context.Context, sbx *sbxv1.Sand
 		{Name: "GATE_TOKEN", ValueFrom: gate("token")},
 		{Name: "HOME", Value: "/home/agent"},
 		{Name: "PORT", Value: "3000"},
-		// Agents (Claude Code, Codex, ...) run commands through $SHELL -c, which is the guard.
-		{Name: "SHELL", Value: "/opt/sandbox/bin/guard"},
+		// Agents (Claude Code, Codex, ...) run commands through $SHELL -c. The guard is
+		// installed as "bash" first on $PATH, because some agents only accept a shell
+		// whose name is bash or zsh and otherwise look bash up on $PATH.
+		{Name: "SHELL", Value: "/opt/sandbox/bin/bash"},
 		{Name: "PATH", Value: "/opt/sandbox/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"},
 	}
 	if !sbx.Spec.DisableDatabase {
@@ -428,6 +430,7 @@ func (r *SandboxReconciler) ensureWorkspace(ctx context.Context, sbx *sbxv1.Sand
 	// (so any agent image gets it) and clone the repo.
 	setup := `set -e
 cp /usr/local/bin/guard /opt/sandbox/bin/guard
+ln -sf guard /opt/sandbox/bin/bash
 if [ -n "$REPO" ] && [ ! -d /workspace/.git ]; then
   git clone --depth 50 ${BRANCH:+--branch "$BRANCH"} "$REPO" /workspace
 fi`

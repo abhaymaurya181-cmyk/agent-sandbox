@@ -6,6 +6,10 @@ export KUBECONFIG
 
 CONTROLLER_IMG ?= agent-sandbox/controller:dev
 WORKSPACE_IMG  ?= agent-sandbox/workspace:dev
+CLAUDE_IMG     ?= agent-sandbox/workspace-claude:dev
+# Published images, used by `make install`.
+REGISTRY       ?= ghcr.io/abhaymaurya181-cmyk/agent-sandbox
+VERSION        ?= latest
 POSTGRES_IMG   ?= postgres:17-alpine
 GO_IMG         ?= golang:1.26
 
@@ -24,11 +28,18 @@ up: cluster images deploy cli ## Create the kind cluster and install everything
 	@echo "  export KUBECONFIG=$(KUBECONFIG)"
 	@echo "  ./bin/sandbox create fix-login-bug --task 'Fix the login bug'"
 
+.PHONY: install
+install: cluster ## Install the published images (no local build) and the CLI
+	$(MAKE) deploy CONTROLLER_IMG=$(REGISTRY)/controller:$(VERSION) WORKSPACE_IMG=$(REGISTRY)/workspace:$(VERSION)
+	$(MAKE) cli
+
 .PHONY: test
-test: ## Unit tests
+test: ## Unit tests, including operator tests against a real API server (envtest)
 	@mkdir -p .cache/go
 	$(GO) vet ./...
-	$(GO) test ./...
+	docker run --rm -u $$(id -u):$$(id -g) -v $(CURDIR):/src -w /src \
+		-v $(CURDIR)/.cache/go:/gocache -e GOMODCACHE=/gocache/mod -e GOCACHE=/gocache/build \
+		-e HOME=/tmp -e CGO_ENABLED=0 $(GO_IMG) sh hack/test.sh
 
 .PHONY: cli
 cli: ## Build ./bin/sandbox for this machine
@@ -51,15 +62,21 @@ images: ## Build images and load them into kind
 	docker image inspect $(POSTGRES_IMG) >/dev/null 2>&1 || docker pull $(POSTGRES_IMG)
 	kind load docker-image --name $(CLUSTER) $(CONTROLLER_IMG) $(WORKSPACE_IMG) $(POSTGRES_IMG)
 
+.PHONY: image-claude
+image-claude: ## Build the workspace image with Claude Code and load it into kind
+	docker build --target workspace-claude -t $(CLAUDE_IMG) .
+	kind load docker-image --name $(CLUSTER) $(CLAUDE_IMG)
+
 .PHONY: deploy
 deploy: ## Apply CRD, operator, gate and policy
 	kubectl apply -f config/crd/
-	kubectl apply -f config/operator/operator.yaml
+	sed -e 's#agent-sandbox/controller:dev#$(CONTROLLER_IMG)#g' -e 's#agent-sandbox/workspace:dev#$(WORKSPACE_IMG)#g' \
+		config/operator/operator.yaml | kubectl apply -f -
 	@kubectl -n sandbox-system get secret gate-token-key >/dev/null 2>&1 || \
 		kubectl -n sandbox-system create secret generic gate-token-key --from-literal=key=$$(openssl rand -hex 32)
 	kubectl -n sandbox-system create configmap gate-policy --from-file=policy.yaml=config/gate/policy.yaml \
 		--dry-run=client -o yaml | kubectl apply -f -
-	kubectl apply -f config/gate/gate.yaml
+	sed -e 's#agent-sandbox/controller:dev#$(CONTROLLER_IMG)#g' config/gate/gate.yaml | kubectl apply -f -
 	kubectl -n sandbox-system rollout restart deploy/sandbox-operator deploy/gate
 	kubectl -n sandbox-system rollout status deploy/sandbox-operator --timeout=120s
 	kubectl -n sandbox-system rollout status deploy/gate --timeout=120s
